@@ -1,0 +1,51 @@
+name: profile
+
+on:
+  schedule:
+    - cron: "17 21 * * *"   # every day, 02:17 Pakistan time
+  workflow_dispatch:         # "Run workflow" button
+  push:
+    branches: [main]
+    paths: ["scripts/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # 1) snake eating the contribution grid
+      - uses: Platane/snk@v3
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            generated/snake-dark.svg?palette=github-dark&color_snake=#22d3ee
+            generated/snake-light.svg?palette=github-light&color_snake=#ec4899
+
+      # 2) 3D contribution city (writes profile-3d-contrib/*.svg, incl. profile-night-view.svg)
+      - uses: yoshi389111/github-profile-3d-contrib@latest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          USERNAME: ${{ github.repository_owner }}
+
+      # 3) refresh live numbers + regenerate the anime cards
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install fonttools
+      - run: python scripts/build.py --live
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROFILE_USER: ${{ github.repository_owner }}
+
+      - name: Commit & push
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A .
+          if git commit -m "chore: daily profile refresh"; then
+            git push
+          fi
